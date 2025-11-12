@@ -1,0 +1,14 @@
+{
+  "name": "electron-overlay",
+  "version": "1.0.0",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dev": "electronmon ."
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electronmon": "^2.0.4"
+  }
+}
