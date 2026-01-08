@@ -1,6 +1,13 @@
 // main.js
-const { app, BrowserWindow, screen, ipcMain, globalShortcut, Menu } = require('electron');
-const path = require('path');
+const {
+  app,
+  BrowserWindow,
+  screen,
+  ipcMain,
+  globalShortcut,
+  Menu,
+} = require("electron");
+const path = require("path");
 
 let DEBUG = false;
 // DEBUG = true
@@ -21,7 +28,7 @@ function createWindow() {
     height: 50,
     frame: false,
     transparent: true,
-    backgroundColor: 'rgba(0, 0, 0, 0)',
+    backgroundColor: "rgba(0, 0, 0, 0)",
     resizable: false,
     movable: true,
     skipTaskbar: true,
@@ -33,12 +40,13 @@ function createWindow() {
     fullscreenable: false,
     minimizable: false,
     useContentSize: false,
+    type: 'panel', // Helps macOS treat this as a floating panel
     webPreferences: {
       backgroundThrottling: false,
       contextIsolation: true,
       nodeIntegration: false,
-      preload: path.join(__dirname, 'src', 'preload.js')
-    }
+      preload: path.join(__dirname, "src", "preload.js"),
+    },
   });
 
   // 1) Block screen capture of this window (Zoom/Meet/OBS etc. will show black or omit it)
@@ -53,23 +61,35 @@ function createWindow() {
   win.setBounds(topCenterRectOnDisplay(primary, w, h), false);
 
   win.setIgnoreMouseEvents(false);
-  win.setAlwaysOnTop(true, 'screen-saver');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  
+  // Apply initial settings
+  const enforceOverlay = () => {
+    if (!win || win.isDestroyed()) return;
+    win.setAlwaysOnTop(true, "screen-saver");
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  };
 
-  win.loadFile('src/index.html');
+  win.once('ready-to-show', enforceOverlay);
+  
+  // Heartbeat: Re-apply settings every 2 seconds to handle desktop switches
+  setInterval(enforceOverlay, 2000);
+  
+  // Initial apply
+  enforceOverlay();
 
-  if (DEBUG) win.webContents.openDevTools({ mode: 'detach' });
+  win.loadFile("src/index.html");
 
-  win.on('resize', () => {
+  if (DEBUG) win.webContents.openDevTools({ mode: "detach" });
+
+  win.on("resize", () => {
     const [cw, ch] = win.getSize();
     console.log(`[main] resized to: ${cw}x${ch}`);
   });
 }
 
-
 /** Instant resize + recenter (top, horizontally centered) on current display. */
-ipcMain.handle('toggle-window-size', (_evt, args = {}) => {
-  if (!win) return { error: 'no-window' };
+ipcMain.handle("toggle-window-size", (_evt, args = {}) => {
+  if (!win) return { error: "no-window" };
 
   const [curW, curH] = win.getSize();
 
@@ -94,8 +114,15 @@ ipcMain.handle('toggle-window-size', (_evt, args = {}) => {
   if (!wasResizable) win.setResizable(false);
 
   const after = win.getSize();
-  console.log(`[main] after resize (top-center): ${after[0]}x${after[1]} @ (${rect.x},${rect.y})`);
-  return { from: [curW, curH], to: after, requested: target, at: [rect.x, rect.y] };
+  console.log(
+    `[main] after resize (top-center): ${after[0]}x${after[1]} @ (${rect.x},${rect.y})`
+  );
+  return {
+    from: [curW, curH],
+    to: after,
+    requested: target,
+    at: [rect.x, rect.y],
+  };
 });
 
 app.whenReady().then(() => {
@@ -103,19 +130,20 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(Menu.buildFromTemplate([]));
 
   // Block Cmd/Ctrl+W explicitly
-  const ok = globalShortcut.register('CommandOrControl+W', () => {
-    if (win) console.log('[main] Blocked CommandOrControl+W');
+  const ok = globalShortcut.register("CommandOrControl+W", () => {
+    if (win) console.log("[main] Blocked CommandOrControl+W");
   });
-  if (!ok) console.warn('[main] Failed to register CommandOrControl+W shortcut');
+  if (!ok)
+    console.warn("[main] Failed to register CommandOrControl+W shortcut");
 
   createWindow();
 });
 
-app.on('will-quit', () => {
+app.on("will-quit", () => {
   globalShortcut.unregisterAll();
 });
 
-app.on('window-all-closed', () => app.quit());
-app.on('activate', () => {
+app.on("window-all-closed", () => app.quit());
+app.on("activate", () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
 });
